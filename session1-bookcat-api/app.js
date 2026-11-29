@@ -65,10 +65,10 @@ app.get('/authors', async (req, res) => {
 
 // GET /authors/:id
 app.get('/authors/:id', async (req, res) => {
-    const authorId = parseInt(req.params.id);
+    const authorId = Number(req.params.id);
 
-    if (isNaN(authorId)) {
-        return res.status(400).json({ error: 'Invalid id' });
+    if (!Number.isInteger(authorId)) {
+    return res.status(400).json({ error: 'Invalid id' });
     }
 
     let connection;
@@ -77,7 +77,7 @@ app.get('/authors/:id', async (req, res) => {
         connection = await sql.connect(dbConfig);
 
         const request = connection.request();
-        request.input('id', authorId);
+        request.input('id', sql.SmallInt, authorId);
 
         const sqlQuery = `
             SELECT AuthorID, Name
@@ -115,8 +115,8 @@ app.post('/authors', async (req, res) => {
 
         const request = connection.request();
 
-        request.input('id', req.body.id);
-        request.input('name', req.body.name);
+        request.input('id', sql.SmallInt, req.body.id);
+        request.input('name', sql.VarChar(100), req.body.name);
 
         const sqlQuery = `
             INSERT INTO Author (AuthorID, Name)
@@ -142,9 +142,9 @@ app.post('/authors', async (req, res) => {
 
 // PUT /authors/:id
 app.put('/authors/:id', async (req, res) => {
-    const authorId = parseInt(req.params.id);
+    const authorId = Number(req.params.id);
 
-    if (isNaN(authorId)) {
+    if (!Number.isInteger(authorId)) {
         return res.status(400).json({ error: 'Invalid id' });
     }
 
@@ -155,8 +155,8 @@ app.put('/authors/:id', async (req, res) => {
 
         const request = connection.request();
 
-        request.input('id', authorId);
-        request.input('name', req.body.name);
+        request.input('id', sql.SmallInt, authorId);
+        request.input('name', sql.VarChar(100), req.body.name);
 
         const sqlQuery = `
             UPDATE Author
@@ -188,9 +188,9 @@ app.put('/authors/:id', async (req, res) => {
 // TUTORIAL 3b
 // DELETE /authors/:id
 app.delete('/authors/:id', async (req, res) => {
-    const authorId = parseInt(req.params.id);
+    const authorId = Number(req.params.id);
 
-    if (isNaN(authorId)) {
+    if (!Number.isInteger(authorId)) {
         return res.status(400).json({ error: 'Invalid id' });
     }
 
@@ -201,7 +201,7 @@ app.delete('/authors/:id', async (req, res) => {
 
         const request = connection.request();
 
-        request.input('id', authorId);
+        request.input('id', sql.SmallInt, authorId);
 
         const sqlQuery = `
             DELETE FROM Author
@@ -252,10 +252,10 @@ app.get('/publishers', async (req, res) => {
 
 // GET /publishers/:id 
 app.get('/publishers/:id', async (req, res) => {
-    const publisherId = parseInt(req.params.id);
+    const publisherId = Number(req.params.id);
 
-    if (isNaN(publisherId)) {
-        return res.status(404).json({ error: 'Not found' });
+    if (!Number.isInteger(publisherId)) {
+        return res.status(400).json({ error: 'Invalid id' });
     }
 
     let connection;
@@ -264,7 +264,7 @@ app.get('/publishers/:id', async (req, res) => {
         connection = await sql.connect(dbConfig);
 
         const request = connection.request();
-        request.input('id', publisherId);
+        request.input('id', sql.SmallInt, publisherId);
 
         const sqlQuery = `
             SELECT PublisherID, Name
@@ -298,8 +298,8 @@ app.post('/publishers', async (req, res) => {
 
         const request = connection.request();
 
-        request.input('id', req.body.id);
-        request.input('name', req.body.name);
+        request.input('id', sql.SmallInt, req.body.id);
+        request.input('name', sql.VarChar(100), req.body.name);
 
         const sqlQuery = `
             INSERT INTO Publisher (PublisherID, Name)
@@ -322,10 +322,10 @@ app.post('/publishers', async (req, res) => {
 
 // PUT /publishers/:id 
 app.put('/publishers/:id', async (req, res) => {
-    const publisherId = parseInt(req.params.id);
+    const publisherId = Number(req.params.id);
 
-    if (isNaN(publisherId)) {
-        return res.status(404).json({ error: 'Not found' });
+    if (!Number.isInteger(publisherId)) {
+        return res.status(400).json({ error: 'Invalid id' });
     }
 
     let connection;
@@ -335,12 +335,13 @@ app.put('/publishers/:id', async (req, res) => {
 
         const request = connection.request();
 
-        request.input('id', publisherId);
-        request.input('name', req.body.name);
+        request.input('id', sql.SmallInt, publisherId);
+        request.input('name', sql.VarChar(100), req.body.name);
 
         const sqlQuery = `
             UPDATE Publisher
             SET Name = @name
+            OUTPUT INSERTED.*
             WHERE PublisherID = @id
         `;
 
@@ -350,7 +351,7 @@ app.put('/publishers/:id', async (req, res) => {
             return res.status(404).json({ error: 'Not found' });
         }
 
-        res.status(200).json({ updated: true });
+        res.status(200).json(result.recordset[0]);
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Database error' });
@@ -363,10 +364,10 @@ app.put('/publishers/:id', async (req, res) => {
 
 // DELETE /publishers/:id 
 app.delete('/publishers/:id', async (req, res) => {
-    const publisherId = parseInt(req.params.id);
+    const publisherId = Number(req.params.id);
 
-    if (isNaN(publisherId)) {
-        return res.status(404).json({ error: 'Not found' });
+    if (!Number.isInteger(publisherId)) {
+        return res.status(400).json({ error: 'Invalid id' });
     }
 
     let connection;
@@ -375,7 +376,7 @@ app.delete('/publishers/:id', async (req, res) => {
         connection = await sql.connect(dbConfig);
 
         const request = connection.request();
-        request.input('id', publisherId);
+        request.input('id', sql.SmallInt, publisherId);
 
         const sqlQuery = `
             DELETE FROM Publisher
@@ -396,6 +397,238 @@ app.delete('/publishers/:id', async (req, res) => {
         if (connection) {
             await connection.close();
         }
+    }
+});
+
+// Lab 6
+// GET all books 
+app.get('/books', async(req, res) => { // when sb sends get request to /books route, Express runs this function 
+    let connection; // declare variable to store databse connection 
+    try { // execute 
+        
+        connection = await sql.connect(dbConfig); // connects to SQL server database using database configuration // wait for process to finish 
+        
+        const result = await connection.request().query(
+            'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book' // get given columns from book table for all books 
+        ); // request database to execute SQL query // wait for process to finish 
+        
+        res.status(200).json(result.recordset);
+    }
+    catch(err) { // excute code within catch block if error occurs in try block
+        
+        console.error(err); // display error details in console 
+        
+        res.status(500).json({ error: 'Database error'});// sends 500 error response in json format to client 
+    }
+    finally { // execute after try/catch 
+    
+        if (connection) await connection.close(); // if connection was successfully created, closes database // wait for process to finish before moving to next line 
+    }
+});
+
+// GET one book by ISBN
+app.get('/books/:isbn', async(req, res) => {
+    
+    let connection; // declare variable to store database connection 
+    
+    try { // if sth goes wrong in try blk skip to catch blk
+        
+        connection = await sql.connect(dbConfig); // connects to SQL server database using database configuration // wait for process to finish 
+        
+        const request = connection.request(); // create SQL request obj used to send SQL commands to database through connection
+        
+        request.input('isbn', sql.Char(10), req.params.isbn); // adds ISBN from url as parameter to SQL request 
+        
+        const result = await request.query(
+            'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book WHERE ISBN = @isbn'
+        ); // requests database to execute SQL query // wait to finish // store result 
+        
+        if (result.recordset.length === 0) { // if no book is found
+            return res.status(404).json({error:'Not found'}); // sends 404 error response 
+        }
+        
+        res.status(200).json(result.recordset[0]); // sends 200 OK response and requested book's data in json format to client
+    }
+    catch(err) { // execute catch blk if error occurs in try blk 
+        
+        console.error(err); // display error details in console 
+        
+        res.status(500).json({error:'Database error'}); // sends 500 error response in json format to client 
+    }
+    finally { // execute after try/catach 
+        
+        if (connection) await connection.close(); // if connection exists, close 
+    }
+});
+
+// POST a new book and its author, in one transaction 
+app.post('/books', async(req, res) => {
+        
+    let connection;
+    let transaction;
+
+    try {
+        const {isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body;
+
+        connection = await sql.connect(dbConfig);
+        transaction = new sql.Transaction(connection);
+
+        await transaction.begin();
+
+        const bookRequest = transaction.request();
+
+        bookRequest.input('isbn', sql.Char(10), isbn);
+        bookRequest.input('title', sql.VarChar(200), title);
+        bookRequest.input('yearPublish', sql.Char(4), yearPublish);
+        bookRequest.input('publisherId', sql.SmallInt, publisherId);
+        bookRequest.input('bookCat', sql.Char(2), bookCat);
+
+        const bookResult = await bookRequest.query(
+            'INSERT INTO Book (ISBN, Title, YearPublish, PublisherID, BookCat) '+
+            'OUTPUT INSERTED.* VALUES (@isbn, @title, @yearPublish, @publisherId, @bookCat)'
+        );
+
+        const authorRequest = transaction.request();
+
+        authorRequest.input('isbn', sql.Char(10), isbn);
+        authorRequest.input('authorId', sql.SmallInt, authorId);
+
+        await authorRequest.query(
+            'INSERT INTO BookAuthor (ISBN, AuthorID) VALUES (@isbn, @authorId)'
+        );
+
+        await transaction.commit();
+
+        res.status(201).json(bookResult.recordset[0]);
+    }
+    catch(err) {
+        console.error(err);
+
+        if (transaction) {
+            try{
+                await transaction.rollback();
+            }
+            catch(rollbackErr) {
+                console.error(rollbackErr);
+            }
+        }
+        
+        res.status(500).json({error:'Database error'});
+    }
+    finally {
+        if (connection) await connection.close();
+    }
+}
+);
+
+// Lab 7
+// GET one copy of a book 
+app.get('/books/:isbn/copies/:copyNo', async(req,res)=>{
+
+    let connection; 
+    
+    try {
+
+        connection = await sql.connect(dbConfig);  
+
+        const request = connection.request();
+
+        request.input('isbn', sql.Char(10), req.params.isbn);
+
+        request.input('copyNo', sql.TinyInt, req.params.copyNo);
+
+        const result = await request.query(
+            'SELECT ISBN, CopyNo, RentalRate, Status FROM BookCopy ' +
+            'WHERE ISBN = @isbn AND CopyNo = @copyNo'
+        );
+
+        if (result.recordset.length === 0) {
+            return res.status(404).json({ error: 'Not found'});
+        }
+
+        res.status(200).json(result.recordset[0]);
+    }
+    catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Database error'});
+    }
+    finally {
+        if (connection) await connection.close();
+    }
+});
+
+// PUT; change one copy's rental rate
+app.put('/books/:isbn/copies/:copyNo', async(req, res) => {
+
+    let connection; // to store connection 
+
+    try {
+
+        connection = await sql.connect(dbConfig); 
+
+        const request = connection.request(); 
+
+        request.input('rentalRate', sql.SmallMoney, req.body.rentalRate);
+        request.input('isbn', sql.Char(10), req.params.isbn);
+        request.input('copyNo', sql.TinyInt, req.params.copyNo);
+
+        const result = await request.query(
+            'UPDATE BookCopy SET RentalRate = @rentalRate OUTPUT INSERTED.* '+
+            'WHERE ISBN = @isbn AND CopyNo = @copyNo'
+        ); 
+
+        if (result.rowsAffected[0] === 0) {
+
+            return res.status(404).json({ error: 'Not found'});
+        }
+
+        res.status(200).json(result.recordset[0]);
+    }
+    catch(err) {
+
+        console.error(err);
+
+        res.status(500).json({ error: 'Database error'});
+    }
+    finally {
+
+        if (connection) await connection.close();
+    }
+});
+
+// DELETE one copy 
+app.delete('/books/:isbn/copies/:copyNo', async (req, res) => {
+
+    let connection;
+
+    try {
+
+        connection = await sql.connect(dbConfig);
+
+        const request = connection.request();
+
+        request.input('isbn', sql.Char(10), req.params.isbn);
+        request.input('copyNo', sql.TinyInt, req.params.copyNo);
+
+        const result = await request.query(
+            'DELETE FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo'
+        );
+
+        if (result.rowsAffected[0] === 0) {
+            return res.status(404).json({ error: 'Not found'});
+        }
+
+        res.status(204).send();
+    }
+    catch(err) {
+        
+        console.error(err);
+
+        res.status(500).json({ error: 'Database error'});
+    }
+    finally {
+
+        if (connection) await connection.close();
     }
 });
 
