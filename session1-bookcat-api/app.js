@@ -5,6 +5,17 @@ const express = require('express');
 const app = express();
 const sql = require('mssql');
 
+// Lab 9: Step 1
+const Joi = require('joi');
+
+// Lab 9: Step 2
+// One schema for the copy 
+const copySchema = Joi.object({
+    isbn: Joi.string().length(10).required(), // isbn must be string, exactly 10 characters, is required 
+    copyNo: Joi.number().integer().min(1).required() // copyNo must be whole num, at least 1, is required
+});
+
+
 const dbConfig = {
     server: process.env.DB_SERVER,
     database: process.env.DB_NAME,
@@ -400,33 +411,48 @@ app.delete('/publishers/:id', async (req, res) => {
     }
 });
 
-// Lab 6
-// GET all books 
-app.get('/books', async(req, res) => { // when sb sends get request to /books route, Express runs this function 
-    let connection; // declare variable to store databse connection 
-    try { // execute 
-        
-        connection = await sql.connect(dbConfig); // connects to SQL server database using database configuration // wait for process to finish 
-        
-        const result = await connection.request().query(
-            'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book' // get given columns from book table for all books 
-        ); // request database to execute SQL query // wait for process to finish 
-        
+// Lab 10: 
+// Step 1: Replace GET /books from Lab 6
+app.get('/books', async(req, res) => {
+    
+    const {title} = req.query;
+
+    let connection;
+
+    try {
+
+        connection = await sql.connect(dbConfig);
+
+        const request = connection.request();
+
+        let query = "SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book";
+
+        // if title was provided, add search condition 
+        if (title) {
+
+            query += " WHERE Title LIKE '%' + @title + '%'";
+
+            request.input('title', sql.VarChar(200), title);
+        }
+
+        const result = await request.query(query);
+
         res.status(200).json(result.recordset);
     }
-    catch(err) { // excute code within catch block if error occurs in try block
-        
-        console.error(err); // display error details in console 
-        
-        res.status(500).json({ error: 'Database error'});// sends 500 error response in json format to client 
+    catch(err) {
+
+        console.error(err);
+
+        res.status(500).json({
+            error: 'Server error'
+        });
     }
-    finally { // execute after try/catch 
-    
-        if (connection) await connection.close(); // if connection was successfully created, closes database // wait for process to finish before moving to next line 
+    finally {
+        if (connection) await connection.close();
     }
 });
 
-// GET one book by ISBN
+// Lab 6: GET one book by ISBN
 app.get('/books/:isbn', async(req, res) => {
     
     let connection; // declare variable to store database connection 
@@ -461,7 +487,7 @@ app.get('/books/:isbn', async(req, res) => {
     }
 });
 
-// POST a new book and its author, in one transaction 
+// Lab 6: POST a new book and its author, in one transaction 
 app.post('/books', async(req, res) => {
         
     let connection;
@@ -521,8 +547,7 @@ app.post('/books', async(req, res) => {
 }
 );
 
-// Lab 7
-// GET one copy of a book 
+// Lab 7: GET one copy of a book 
 app.get('/books/:isbn/copies/:copyNo', async(req,res)=>{
 
     let connection; 
@@ -557,7 +582,7 @@ app.get('/books/:isbn/copies/:copyNo', async(req,res)=>{
     }
 });
 
-// PUT; change one copy's rental rate
+// Lab 7: PUT; change one copy's rental rate
 app.put('/books/:isbn/copies/:copyNo', async(req, res) => {
 
     let connection; // to store connection 
@@ -596,7 +621,7 @@ app.put('/books/:isbn/copies/:copyNo', async(req, res) => {
     }
 });
 
-// DELETE one copy 
+// Lab 7: DELETE one copy 
 app.delete('/books/:isbn/copies/:copyNo', async (req, res) => {
 
     let connection;
@@ -629,6 +654,170 @@ app.delete('/books/:isbn/copies/:copyNo', async (req, res) => {
     finally {
 
         if (connection) await connection.close();
+    }
+});
+
+// Lab 8 : Step 1
+// The check helper 
+async function checkAvailable(isbn, copyNo) {
+
+    let connection;
+
+    try {
+
+        connection = await sql.connect(dbConfig);
+
+        const result = await connection.request()
+        .input('isbn', sql.Char(10), isbn)
+        .input('copyNo', sql.TinyInt, copyNo)
+        .query(
+            'SELECT Status FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo'
+        );
+
+        if (result.recordset.length === 0) return null;
+
+        return result.recordset[0].Status === 'D';
+    }
+    finally {
+
+        if (connection) await connection.close();
+    }
+}
+
+// Lab 8: Step 2
+// The write helper 
+async function markRented(isbn, copyNo) {
+
+    let connection;
+
+    try {
+
+        connection = await sql.connect(dbConfig);
+
+        await connection.request()
+        .input('isbn', sql.Char(10), isbn)
+        .input('copyNo', sql.TinyInt, copyNo)
+        .query(
+            "UPDATE BookCopy SET Status = 'M' WHERE ISBN = @isbn AND CopyNo = @copyNo"
+        );
+    }
+    finally {
+
+        if (connection) await connection.close();
+    }
+}
+
+// Lab 9: Step 4
+// The return helper 
+async function markReturned(isbn, copyNo) {
+
+    let connection;
+
+    try {
+
+        connection = await sql.connect(dbConfig);
+
+        // update the copy's status to 'D' - available
+        await connection.request()
+        .input('isbn', sql.Char(10), isbn)
+        .input('copyNo', sql.TinyInt, copyNo)
+        .query(
+            "UPDATE BookCopy SET Status = 'D' WHERE ISBN = @isbn AND CopyNo = @copyNo"
+        );
+    }
+    finally {
+        if (connection) await connection.close();
+    }
+}
+
+// Lab 8: Step 3
+// The rent route
+app.put('/books/:isbn/copies/:copyNo/rent', async(req, res) => {
+
+    // const isbn = req.params.isbn;
+    // const copyNo = parseInt(req.params.copyNo);
+
+    // Lab 9: Step 3
+    // Validate the rent route 
+    const {error, value} = copySchema.validate(req.params);
+
+    // if validation fails
+    if (error) 
+        return res.status(400).json({
+            error: error.details[0].message
+        });
+
+    // store the validated values returned by Joi
+    const isbn = value.isbn;
+    const copyNo = value.copyNo;
+
+    try {
+        
+        const available = await checkAvailable(isbn, copyNo);
+
+        if ( available === null ) 
+            return res.status(404).json({ error: 'Not found'});
+
+        if (available === false) 
+            return res.status(409).json({ error: 'Copy is already rented'});
+
+        await markRented(isbn, copyNo);
+
+        res.status(200).json( {
+            ISBN: isbn,
+            copyNo: copyNo,
+            Status: 'M'
+        });
+    }
+    catch(err) {
+
+        console.error(err);
+        
+        res.status(500).json({ error: 'Server error'});
+    }
+});
+
+// Lab 9: Step 5
+// The return route
+app.put('/books/:isbn/copies/:copyNo/return', async(req, res) => {
+
+    // validate route parameters using copySchema
+    const {error, value} = copySchema.validate(req.params);
+
+    if (error)
+        return res.status(400).json({
+            error: error.details[0].message
+    });
+
+    try {
+
+        const available = await checkAvailable(value.isbn, value.copyNo);
+
+        if (available === null)
+            return res.status(404).json({
+                error: 'Not found'
+        });
+
+        if (available === true)
+            return res.status(409).json({
+                error: 'Copy is not rented'
+        });
+
+        await markReturned(value.isbn, value.copyNo);
+
+        res.status(200).json({
+            ISBN: value.isbn,
+            copyNo: value.copyNo,
+            Status: 'D'
+        });
+    }
+    catch(err) {
+        
+        console.error(err);
+
+        res.status(500).json({
+            error: 'Server error'
+        });
     }
 });
 
