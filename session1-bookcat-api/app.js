@@ -15,9 +15,15 @@ const copySchema = Joi.object({
     copyNo: Joi.number().integer().min(1).required() // copyNo must be whole num, at least 1, is required
 });
 
+// Validate new book copy
+const newCopySchema = Joi.object({
+    copyNo: Joi.number().integer().min(1).max(255).required(),
+    rentalRate: Joi.number().positive().required()
+});
 
 const dbConfig = {
     server: process.env.DB_SERVER,
+    port: 1433,
     database: process.env.DB_NAME,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
@@ -453,6 +459,7 @@ app.get('/books', async(req, res) => {
 });
 
 // Lab 6: GET one book by ISBN
+// GET /books/:isbn
 app.get('/books/:isbn', async(req, res) => {
     
     let connection; // declare variable to store database connection 
@@ -488,6 +495,7 @@ app.get('/books/:isbn', async(req, res) => {
 });
 
 // Lab 6: POST a new book and its author, in one transaction 
+// POST /books
 app.post('/books', async(req, res) => {
         
     let connection;
@@ -548,6 +556,7 @@ app.post('/books', async(req, res) => {
 );
 
 // Lab 7: GET one copy of a book 
+// GET /books/:isbn/copies/:copyNo
 app.get('/books/:isbn/copies/:copyNo', async(req,res)=>{
 
     let connection; 
@@ -583,6 +592,7 @@ app.get('/books/:isbn/copies/:copyNo', async(req,res)=>{
 });
 
 // Lab 7: PUT; change one copy's rental rate
+// PUT /books/:isbn/copies/:copyNo
 app.put('/books/:isbn/copies/:copyNo', async(req, res) => {
 
     let connection; // to store connection 
@@ -622,6 +632,7 @@ app.put('/books/:isbn/copies/:copyNo', async(req, res) => {
 });
 
 // Lab 7: DELETE one copy 
+// DELETE /books/:isbn/copies/:copyNo
 app.delete('/books/:isbn/copies/:copyNo', async (req, res) => {
 
     let connection;
@@ -656,6 +667,102 @@ app.delete('/books/:isbn/copies/:copyNo', async (req, res) => {
         if (connection) await connection.close();
     }
 });
+
+// POST /books/:isbn/copies
+
+// POST /books/:isbn/copies
+app.post('/books/:isbn/copies', async (req, res) => {
+
+    let connection;
+
+    try {
+        const isbn = req.params.isbn;
+
+        // Validate ISBN format
+        if (!/^\d{10}$/.test(isbn)) {
+            return res.status(400).json({
+                error: 'Invalid ISBN'
+            });
+        }
+
+        // Validate request body using Joi
+        const { error } = newCopySchema.validate(req.body);
+
+        if (error) {
+            return res.status(400).json({
+                error: error.details[0].message
+            });
+        }
+
+        const { copyNo, rentalRate } = req.body;
+
+        // Connect to database
+        connection = await sql.connect(dbConfig);
+
+        // Check whether the book exists
+        const bookResult = await connection.request()
+            .input('isbn', sql.Char(10), isbn)
+            .query(`
+                SELECT ISBN
+                FROM Book
+                WHERE ISBN = @isbn
+            `);
+
+        // A4: Book does not exist
+        if (bookResult.recordset.length === 0) {
+            return res.status(404).json({
+                error: 'Book not found'
+            });
+        }
+
+        // Insert the new book copy
+        const result = await connection.request()
+            .input('isbn', sql.Char(10), isbn)
+            .input('copyNo', sql.TinyInt, copyNo)
+            .input('rentalRate', sql.SmallMoney, rentalRate)
+            .query(`
+                INSERT INTO BookCopy
+                    (ISBN, CopyNo, RentalRate, Status, DateIn)
+                OUTPUT INSERTED.*
+                VALUES
+                    (@isbn, @copyNo, @rentalRate, 'D',
+                     CAST(GETDATE() AS date))
+            `);
+
+        // A1: Successfully created
+        return res.status(201).json(result.recordset[0]);
+
+    }
+    catch (err) {
+        console.error(err);
+
+        // A2: Duplicate copy number
+        if (err.number === 2627 || err.number === 2601) {
+            return res.status(409).json({
+                error: 'Copy already exists'
+            });
+        }
+
+        // A3: Database constraint violation
+        if (err.number === 547) {
+            return res.status(400).json({
+                error: 'Invalid request body'
+            });
+        }
+
+        // Other database errors
+        return res.status(500).json({
+            error: 'Database error'
+        });
+    }
+    finally {
+        if (connection) {
+            await connection.close();
+        }
+    }
+});
+
+
 
 // Lab 8 : Step 1
 // The check helper 
@@ -732,6 +839,7 @@ async function markReturned(isbn, copyNo) {
 
 // Lab 8: Step 3
 // The rent route
+// PUT /books/:isbn/copies/:copyNo/rent
 app.put('/books/:isbn/copies/:copyNo/rent', async(req, res) => {
 
     // const isbn = req.params.isbn;
@@ -779,6 +887,7 @@ app.put('/books/:isbn/copies/:copyNo/rent', async(req, res) => {
 
 // Lab 9: Step 5
 // The return route
+// PUT /books/:isbn/copies/:copyNo/return
 app.put('/books/:isbn/copies/:copyNo/return', async(req, res) => {
 
     // validate route parameters using copySchema
