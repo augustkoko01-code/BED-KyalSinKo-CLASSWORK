@@ -5,6 +5,7 @@ const express = require('express');
 const app = express();
 const sql = require('mssql');
 const bookCopyController = require('./controllers/bookCopyController');
+const bookController = require('./controllers/bookController');
 
 // Lab 9: Step 1
 const Joi = require('joi');
@@ -415,143 +416,10 @@ app.delete('/publishers/:id', async (req, res) => {
     }
 });
 
-// Lab 10: 
-// Step 1: Replace GET /books from Lab 6
-app.get('/books', async(req, res) => {
-    
-    const {title} = req.query;
-
-    let connection;
-
-    try {
-
-        connection = await sql.connect(dbConfig);
-
-        const request = connection.request();
-
-        let query = "SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book";
-
-        // if title was provided, add search condition 
-        if (title) {
-
-            query += " WHERE Title LIKE '%' + @title + '%'";
-
-            request.input('title', sql.VarChar(200), title);
-        }
-
-        const result = await request.query(query);
-
-        res.status(200).json(result.recordset);
-    }
-    catch(err) {
-
-        console.error(err);
-
-        res.status(500).json({
-            error: 'Server error'
-        });
-    }
-    finally {
-        if (connection) await connection.close();
-    }
-});
-
-// Lab 6: GET one book by ISBN
-// GET /books/:isbn
-app.get('/books/:isbn', async(req, res) => {
-    
-    let connection; // declare variable to store database connection 
-    
-    try { // if sth goes wrong in try blk skip to catch blk
-        
-        connection = await sql.connect(dbConfig); // connects to SQL server database using database configuration // wait for process to finish 
-        
-        const request = connection.request(); // create SQL request obj used to send SQL commands to database through connection
-        
-        request.input('isbn', sql.Char(10), req.params.isbn); // adds ISBN from url as parameter to SQL request 
-        
-        const result = await request.query(
-            'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book WHERE ISBN = @isbn'
-        ); // requests database to execute SQL query // wait to finish // store result 
-        
-        if (result.recordset.length === 0) { // if no book is found
-            return res.status(404).json({error:'Not found'}); // sends 404 error response 
-        }
-        
-        res.status(200).json(result.recordset[0]); // sends 200 OK response and requested book's data in json format to client
-    }
-    catch(err) { // execute catch blk if error occurs in try blk 
-        
-        console.error(err); // display error details in console 
-        
-        res.status(500).json({error:'Database error'}); // sends 500 error response in json format to client 
-    }
-    finally { // execute after try/catach 
-        
-        if (connection) await connection.close(); // if connection exists, close 
-    }
-});
-
-// Lab 6: POST a new book and its author, in one transaction 
-// POST /books
-app.post('/books', async(req, res) => {
-        
-    let connection;
-    let transaction;
-
-    try {
-        const {isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body;
-
-        connection = await sql.connect(dbConfig);
-        transaction = new sql.Transaction(connection);
-
-        await transaction.begin();
-
-        const bookRequest = transaction.request();
-
-        bookRequest.input('isbn', sql.Char(10), isbn);
-        bookRequest.input('title', sql.VarChar(200), title);
-        bookRequest.input('yearPublish', sql.Char(4), yearPublish);
-        bookRequest.input('publisherId', sql.SmallInt, publisherId);
-        bookRequest.input('bookCat', sql.Char(2), bookCat);
-
-        const bookResult = await bookRequest.query(
-            'INSERT INTO Book (ISBN, Title, YearPublish, PublisherID, BookCat) '+
-            'OUTPUT INSERTED.* VALUES (@isbn, @title, @yearPublish, @publisherId, @bookCat)'
-        );
-
-        const authorRequest = transaction.request();
-
-        authorRequest.input('isbn', sql.Char(10), isbn);
-        authorRequest.input('authorId', sql.SmallInt, authorId);
-
-        await authorRequest.query(
-            'INSERT INTO BookAuthor (ISBN, AuthorID) VALUES (@isbn, @authorId)'
-        );
-
-        await transaction.commit();
-
-        res.status(201).json(bookResult.recordset[0]);
-    }
-    catch(err) {
-        console.error(err);
-
-        if (transaction) {
-            try{
-                await transaction.rollback();
-            }
-            catch(rollbackErr) {
-                console.error(rollbackErr);
-            }
-        }
-        
-        res.status(500).json({error:'Database error'});
-    }
-    finally {
-        if (connection) await connection.close();
-    }
-}
-);
+// BOOK ROUTES
+app.get('/books', bookController.getAllBooks);
+app.get('/books/:isbn', bookController.getBookByISBN);
+app.post('/books', bookController.createBook);
 
 // BOOK COPY ROUTES
 app.get('/books/:isbn/copies/:copyNo', bookCopyController.getCopyByID);
@@ -564,3 +432,4 @@ app.put('/books/:isbn/copies/:copyNo/return', bookCopyController.returnCopy);
 app.listen(3000, () => {
     console.log('Listening on port 3000');
 });
+
