@@ -1,4 +1,4 @@
-
+﻿
 require('dotenv').config();
 
 const express = require('express');
@@ -41,7 +41,7 @@ app.put('/books/:isbn/copies/:copyNo', bookCopyController.updateCopyRentalRate);
 app.delete('/books/:isbn/copies/:copyNo', bookCopyController.deleteCopy);
 app.put('/books/:isbn/copies/:copyNo/rent', bookCopyController.rentCopy);
 app.put('/books/:isbn/copies/:copyNo/return', bookCopyController.returnCopy);
-
+app.post('/books/:isbn/copies', bookCopyController.createCopy);
 
 // START SERVER
 app.listen(3000, () => {

@@ -160,6 +160,33 @@ async function markReturned(isbn, copyNo) {
     }
 }
 
+// Lab 11: POST /books/:isbn/copies
+// Add a new copy to the BookCopy table
+async function addCopy(isbn, copyNo, rentalRate) {
+
+    let connection;
+
+    try {
+        connection = await sql.connect(dbConfig);
+
+        const result = await connection.request()
+            .input('isbn', sql.Char(10), isbn)
+            .input('copyNo', sql.TinyInt, copyNo)
+            .input('rentalRate', sql.SmallMoney, rentalRate)
+            .query(`
+                INSERT INTO BookCopy
+                    (ISBN, CopyNo, RentalRate, Status, DateIn)
+                OUTPUT INSERTED.*
+                VALUES (@isbn, @copyNo, @rentalRate, 'D',
+                        CAST(GETDATE() AS date))
+            `);
+
+        return result.recordset[0];
+    }
+    finally {
+        if (connection) await connection.close();
+    }
+}
 
 // Export Model functions
 module.exports = {
@@ -168,5 +195,6 @@ module.exports = {
     deleteCopy,
     checkAvailable,
     markRented,
-    markReturned
+    markReturned,
+    addCopy
 };
